@@ -103,10 +103,15 @@ def _float(text: str, default: float) -> float:
 
 
 def _pg_cmap(name: str, invert: bool) -> pg.ColorMap:
+    # pyqtgraph CACHES colour maps: get() hands back the SAME object every
+    # time, and reverse() flips it in place. Reversing that shared object made
+    # "inverse" flip the map again at every redraw, whatever the box said
+    # (2026-11-10). Reverse a COPY of the stops instead.
     cmap = pg.colormap.get(E.CMAPS.get(name, name), source="matplotlib")
-    if invert:
-        cmap.reverse()
-    return cmap
+    if not invert:
+        return cmap
+    pos, colors = cmap.getStops()
+    return pg.ColorMap(1.0 - pos[::-1], colors[::-1])
 
 
 #: how a map with more points than screen pixels combines each block of them

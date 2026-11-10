@@ -589,3 +589,25 @@ def test_a_plain_dim_row_state_is_the_four_values_it_always_was():
     d = DimRow("field", np.array([0.0, 1, 2, 1, 0]), segments=seg)
     d.restore(c.state())
     assert len(c.state()) == 5 and d.slice_().span(5) == (3, 4)
+
+
+def test_inverse_follows_the_box_not_the_number_of_redraws(viewer):
+    # pyqtgraph caches colour maps and reverse() flips the cached object in
+    # place, so "inverse" used to flip the map again at EVERY redraw (moving a
+    # slider, a cursor ...) while the box stayed as it was (2026-11-10).
+    _open_first(viewer)
+    m = viewer.map
+
+    def first_colour():
+        return tuple(m.cbar.colorMap().getStops()[1][0])
+
+    plain = first_colour()
+    m.invert.setChecked(True)
+    inverted = first_colour()
+    assert inverted != plain
+    for _ in range(3):                                   # redraw, box unchanged
+        m.refresh()
+        assert first_colour() == inverted
+    m.invert.setChecked(False)
+    m.refresh()
+    assert first_colour() == plain
