@@ -176,9 +176,15 @@ def _fast(item: pg.PlotDataItem, n: int) -> None:
     arg of a difference jumps +-pi at every point, or a curve divided by itself
     fills a 1e-15 view with rounding noise -- is a full-height zigzag that took
     Qt 13.5 s per repaint (0.05 s without); the window froze (2026-09-30). At
-    2000+ points in a plot the smoothing is invisible anyway."""
+    2000+ points in a plot the smoothing is invisible anyway.
+
+    NOT clipToView: a clipped curve reports only its clipped points as its
+    data bounds, so "fit" and View All grow from what is already on screen --
+    a 9 kHz .. 3 GHz sweep first drawn along +-0.2 A opened at 0 .. 0.22 GHz
+    and looked as if nothing more had been measured (Blue Box, 2026-11-10).
+    Downsampling alone keeps it fast."""
     item.setDownsampling(auto=True, method="peak")      # min + max per pixel column
-    item.setClipToView(True)
+    item.setClipToView(False)
     # on the PlotDataItem too: it hands its own value down at every update
     item.opts["antialias"] = item.curve.opts["antialias"] = n <= LONG_CURVE
     item.curve.update()
@@ -1547,7 +1553,7 @@ class LinePanel(_Panel):
                                        symbolSize=4, symbolBrush=col, symbolPen=None,
                                        name=E.run_label(c.label, run), connect="finite")
                 self.plot.addItem(item)
-                _fast(item, len(idx))           # after addItem: clipToView needs the view
+                _fast(item, len(idx))           # after addItem: downsampling needs the view
                 self._items.append(item)
 
         preview = None

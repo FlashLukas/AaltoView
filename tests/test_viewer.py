@@ -332,6 +332,37 @@ def test_a_long_noisy_sweep_paints_fast(viewer, tmp_path):
     t = time.perf_counter()
     lines.glw.grab()
     assert time.perf_counter() - t < 2.0
+    lines.plot.vb.setRange(xRange=(10.0, 10.2), padding=0)   # zoomed in: all drawn
+    t = time.perf_counter()
+    lines.glw.grab()
+    assert time.perf_counter() - t < 2.0
+
+
+def test_a_long_sweep_is_fitted_whole_after_switching_x(viewer, tmp_path):
+    """Blue Box, 2026-11-10: a 2048-point S11 sweep, 9 kHz .. 3 GHz, opened at
+    0 .. 0.22 GHz and View All widened it by a sliver only. The preview had
+    been drawn along the supply current (+-0.2 A) first; a curve clipped to
+    that view reports only the clipped points as its bounds, so every fit
+    grew from what was already on screen."""
+    f = np.linspace(9e-6, 3.0, 2048)
+    cur = np.array([-0.2, 0.0, 0.2])
+    ds = xr.Dataset({"s": (("current", "freq"), cur[:, None] + np.sin(4 * f)[None, :])},
+                    coords={"current": ("current", cur, {"units": "A"}),
+                            "freq": ("freq", f, {"units": "GHz"})})
+    viewer.set_dataset(ds, tmp_path / "sweep.nc")
+    viewer.resize(1400, 900)
+    lines = viewer.lines
+    lines.controls.x_combo.setCurrentText("current")     # drawn along +-0.2 A first
+    lines.glw.grab()
+    lines.controls.x_combo.setCurrentText("freq")
+    lines.glw.grab()
+    lo, hi = lines.plot.vb.viewRange()[0]
+    assert lo <= 0.01 and hi >= 2.99, (lo, hi)
+    lines.plot.vb.setRange(xRange=(0.0, 0.2), padding=0)  # zoomed in, then View All
+    lines.glw.grab()
+    lines.plot.vb.autoRange()
+    lo, hi = lines.plot.vb.viewRange()[0]
+    assert lo <= 0.01 and hi >= 2.99, (lo, hi)
 
 
 # ───────────────────── drawing a map with more points than pixels ─────────────
