@@ -40,6 +40,7 @@ import numpy as np
 import xarray as xr
 
 from .segments import INDEX, LINES, Segments, segments_of, valid_choice
+from .data import complex_names
 from .view import Reduced, Slice, apply_part, coord_text, detector, reduce_cube
 
 #: How a curve is scaled for display/export. The stored numbers never change;
@@ -90,6 +91,13 @@ class Selection:
     #: "lines" | "index" | run number} (segments.py). Missing = the default:
     #: every run as its own line on a 1-D plot, the first run on a map.
     runs: dict = field(default_factory=dict)
+    #: a 1-D line plotted against a MEASURED quantity instead of the scan
+    #: coordinate (Lukas 2026-12-03: the Kerr signal against the field the
+    #: gaussmeter read, not the current that was set). x stays the scan
+    #: dimension the line runs along -- what is held, averaged and split into
+    #: runs does not change -- only the X VALUES come from this variable,
+    #: reduced exactly like the Y (see measured_x).
+    x_of: str | None = None
 
     def to_dict(self) -> dict:
         d = {"detector": self.detector, "x": self.x, "y": self.y, "part": self.part,
@@ -101,6 +109,8 @@ class Selection:
         if self.runs:
             d["runs"] = {k: (v if isinstance(v, str) else int(v))
                          for k, v in self.runs.items()}
+        if self.x_of:
+            d["x_of"] = self.x_of
         return d
 
     @classmethod
@@ -110,7 +120,7 @@ class Selection:
                    slices={k: Slice(v["mode"], v["i0"], v.get("i1"))
                            for k, v in d.get("slices", {}).items()},
                    ref=dict(d["ref"]) if d.get("ref") else None,
-                   runs=dict(d.get("runs") or {}))
+                   runs=dict(d.get("runs") or {}), x_of=d.get("x_of") or None)
 
 
 @dataclass
@@ -331,6 +341,43 @@ def describe_slices(ds: xr.Dataset, sel: Selection) -> str:
     return ", ".join(bits)
 
 
+def x_measures(ds: xr.Dataset, name: str, dim: str) -> list[str]:
+    """The recorded quantities a line of `name` along `dim` can be plotted
+    AGAINST: real floating-point variables that run along `dim` and have no
+    dimension the detector itself lacks (so ONE X value belongs to each point
+    of the line). Left out: the detector itself, the halves of a complex
+    pair, counts (`<det>_n`, integers) and masks (booleans) -- none of them
+    is an X anyone means."""
+    try:
+        own = set(detector(ds, name).dims)
+    except Exception:
+        return []
+    pairs = set(complex_names(ds))
+    out = []
+    for v in ds.data_vars:
+        da = ds[v]
+        if (v == name or dim not in da.dims or not set(da.dims) <= own
+                or da.dtype.kind != "f" or str(da.attrs.get("dtype", "")) == "bool"):
+            continue
+        if str(v).endswith(("_real", "_imag")) and str(v).rsplit("_", 1)[0] in pairs:
+            continue
+        out.append(str(v))
+    return out
+
+
+def measured_x(ds: xr.Dataset, sel: Selection) -> np.ndarray:
+    """The X values of a line plotted against a measured quantity: that
+    variable reduced EXACTLY like the Y -- the same held indices, the same
+    averages, the same run in the same order -- so point k of X and point k
+    of Y were measured together. Never sorted: a loop stays a loop."""
+    name = sel.x_of
+    if name not in x_measures(ds, sel.detector, sel.x):
+        raise ValueError(f"{name} cannot be the X of {sel.detector} along {sel.x}: "
+                         f"it must be a real quantity recorded along {sel.x}")
+    red = reduce_cube(ds[name], sel.x, None, sel.slices, "real", runs=sel.runs, ds=ds)
+    return np.asarray(red.data.values, dtype=float).copy()
+
+
 def reduce(ds: xr.Dataset, sel: Selection) -> Reduced:
     return reduce_cube(detector(ds, sel.detector), sel.x, sel.y, sel.slices, sel.part,
                        runs=sel.runs, ds=ds)
@@ -378,7 +425,11 @@ def make_curve(ds: xr.Dataset, sel: Selection, source: str | Path | None = None,
     if (segs is not None and segs.seg.size == x.size
             and valid_choice(segs, sel.runs.get(sel.x), True) == LINES):
         segment, runs = segs.seg.copy(), [dict(r) for r in segs.info]
-    return Curve(x=x, y=y, label=label, x_name=sel.x, x_unit=axis_unit(ds, sel, sel.x),
+    x_name, x_unit = sel.x, axis_unit(ds, sel, sel.x)
+    if sel.x_of:
+        # against what was MEASURED: the same points in the same order, other numbers
+        x, x_name, x_unit = measured_x(ds, sel), sel.x_of, units_of(ds, sel.x_of)
+    return Curve(x=x, y=y, label=label, x_name=x_name, x_unit=x_unit,
                  y_name=y_name, y_unit=y_unit,
                  selection=sel, source=str(source) if source else None,
                  z=z, held=held_values(ds, sel, da), segment=segment, runs=runs)
@@ -904,8 +955,9 @@ def _run_columns(c: Curve) -> list[tuple[np.ndarray, str, str, str]]:
     if c.segment is None or not c.runs:
         return []
     segs = Segments(np.asarray(c.segment, dtype=int), list(c.runs))
-    return [(segs.seg.astype(int), f"{c.x_name}_segment", "", "run (0 = first)"),
-            (segs.directions(), f"{c.x_name}_direction", "", "+1 up, -1 down")]
+    dim = c.selection.x          # the runs are the scan axis's, also for a measured X
+    return [(segs.seg.astype(int), f"{dim}_segment", "", "run (0 = first)"),
+            (segs.directions(), f"{dim}_direction", "", "+1 up, -1 down")]
 
 
 def _same_runs(a: Curve, b: Curve) -> bool:
@@ -1418,6 +1470,9 @@ def notebook_cells(nb_dir: Path, m: Map | None = None, style: MapStyle | None = 
             "        r = reduce(detector(ds, c['detector']), c['x'], None, c['slices'], c['part'],\n"
             "                   c.get('runs'), ds)\n"
             "        y, x = r.values, axis_of(r, c['x'])\n"
+            "    if c.get('x_of'):                 # X = a measured quantity, reduced like Y\n"
+            "        x = np.asarray(reduce(ds[c['x_of']], c['x'], None, c['slices'], 'real',\n"
+            "                              c.get('runs'), ds).values, dtype=float)\n"
             "    yv = normalize(y, NORM) + k * OFFSET\n"
             "    lines.append((x, yv))\n"
             "    # an X that goes up AND down: one line per run, the loop closed as measured\n"

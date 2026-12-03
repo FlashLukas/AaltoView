@@ -435,6 +435,26 @@ class CubeControls(QtWidgets.QWidget):
         self.x_combo = QtWidgets.QComboBox(); self.x_combo.setMinimumWidth(160)
         self.x_combo.currentIndexChanged.connect(self._axes_changed)
         top.addWidget(self.x_combo)
+        # a line plot only: plot against a MEASURED quantity recorded along X
+        # (the field the gaussmeter read) instead of the coordinate that was set
+        self.xof_label = QtWidgets.QLabel("values")
+        self.xof_combo = QtWidgets.QComboBox(); self.xof_combo.setMinimumWidth(170)
+        self.xof_combo.setToolTip(
+            "Where the X numbers come from.\n"
+            "  set: the scan coordinate (what was commanded).\n"
+            "  measured: a quantity recorded at every point along X (a gaussmeter,\n"
+            "    the supply's readback). It is held and averaged exactly like the\n"
+            "    plotted signal, so each X belongs to its own point; the order is\n"
+            "    kept, so a loop stays a loop. Record it in the scan first: add it\n"
+            "    to the detectors.")
+        self.xof_combo.currentIndexChanged.connect(self._xof_changed)
+        self._xof_choice: str | None = None
+        if not with_y:
+            top.addSpacing(6)
+            top.addWidget(self.xof_label)
+            top.addWidget(self.xof_combo)
+        self.xof_label.setVisible(False)
+        self.xof_combo.setVisible(False)
         self.y_combo = QtWidgets.QComboBox(); self.y_combo.setMinimumWidth(160)
         if with_y:
             top.addSpacing(10)
@@ -478,7 +498,21 @@ class CubeControls(QtWidgets.QWidget):
         return E.Selection(detector=self.det_combo.currentText(), x=x, y=y,
                            slices={r.dim: r.slice_() for r in self.rows},
                            part=PART_TEXT.get(self.part_combo.currentText(), "abs"),
-                           runs=self.run_choices())
+                           runs=self.run_choices(), x_of=self.x_of())
+
+    def x_of(self) -> str | None:
+        """The measured quantity the line is plotted against (None = the
+        scan coordinate). Always None on a map."""
+        if self.with_y or self.xof_combo.count() < 2:
+            return None
+        return self.xof_combo.currentData() or None
+
+    def set_x_of(self, name: str | None) -> None:
+        """Plot against `name` (a measured quantity) or the coordinate (None)."""
+        self._xof_choice = name
+        i = self.xof_combo.findData(name)
+        if i >= 0:
+            self.xof_combo.setCurrentIndex(i)     # emits changed
 
     def run_choices(self) -> dict:
         """{dim: choice} for every image axis that goes up and down -- always
@@ -533,6 +567,7 @@ class CubeControls(QtWidgets.QWidget):
         if self.with_y:
             plotted.add(self.y_combo.currentText())
         self._rebuild_runs(da)
+        self._rebuild_xof()
         want = [d for d in dims if d not in plotted]
         segs = {d: SG.segments_of(self.ds, d) for d in want}
         same_runs = all((r.segs is None) == (segs[r.dim] is None)
@@ -603,6 +638,32 @@ class CubeControls(QtWidgets.QWidget):
             self._run_combos[d] = combo
         if want:
             self.runs_box.addStretch(1)
+
+    def _rebuild_xof(self) -> None:
+        """Offer every measured quantity recorded along X (line plot only);
+        hidden when there is none. The operator's choice is kept by NAME,
+        so switching from R to Phi keeps plotting against the gaussmeter."""
+        if self.with_y or self.ds is None:
+            return
+        x = self.x_combo.currentText()
+        names = E.x_measures(self.ds, self.det_combo.currentText(), x) if x else []
+        want = [(f"{x} (set)", None)] + [(f"{n} (measured)", n) for n in names]
+        have = [(self.xof_combo.itemText(i), self.xof_combo.itemData(i))
+                for i in range(self.xof_combo.count())]
+        if want != have:
+            self.xof_combo.blockSignals(True)
+            self.xof_combo.clear()
+            for text, data in want:
+                self.xof_combo.addItem(text, data)
+            self.xof_combo.setCurrentIndex(max(0, self.xof_combo.findData(self._xof_choice)))
+            self.xof_combo.blockSignals(False)
+        show = len(want) > 1
+        self.xof_label.setVisible(show)
+        self.xof_combo.setVisible(show)
+
+    def _xof_changed(self) -> None:
+        self._xof_choice = self.xof_combo.currentData()
+        self.changed.emit()
 
     def _run_picked(self, dim: str, combo: QtWidgets.QComboBox) -> None:
         self._run_choice[dim] = combo.currentData()

@@ -42,7 +42,10 @@ simulated data (see [Try it without lab data](#try-it-without-lab-data)).*
   pick a dimension, select several of its values and **Add selected** (one curve
   per value). Curves are frozen copies that remember their file, so curves from
   different measurements overlay. Normalise (peak, 0…1, first point, zero mean),
-  stack as a waterfall, log Y, rename, hide, remove. **Reference along** the
+  stack as a waterfall, log Y, rename, hide, remove. **values** next to X: plot
+  against a quantity MEASURED along X instead of the coordinate that was set
+  (a loop against the gaussmeter's field, not the magnet current); it is held
+  and averaged like the signal and kept in measured order. **Reference along** the
   "one per value of" dimension, as on the map: ÷ (or −) the curve at one value
   (the highest field), ÷ the median curve, or derivative-divide -- for the
   preview and the curves added. The view fits the visible curves.
