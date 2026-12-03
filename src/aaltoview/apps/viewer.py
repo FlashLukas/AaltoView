@@ -1292,6 +1292,10 @@ class LinePanel(_Panel):
         self.preview = pg.PlotDataItem(pen=pg.mkPen(C["muted"], width=1.2))
         self.plot.addItem(self.preview)
         self._items: list[pg.PlotDataItem] = []
+        # the preview of a curve whose X goes up AND down: one line per run
+        # (up, down, ...), as the Measurement tab draws it (Lukas 2026-12-03:
+        # one grey path hid that the file holds both branches)
+        self._preview_items: list[pg.PlotDataItem] = []
         self._range_key = None
         self.plot.scene().sigMouseMoved.connect(self._hover)
         split.addWidget(self.glw)
@@ -1540,9 +1544,10 @@ class LinePanel(_Panel):
 
     # ---- drawing ----------------------------------------------------------
     def redraw(self):
-        for it in self._items:
+        for it in self._items + self._preview_items:
             self.plot.removeItem(it)
         self._items = []
+        self._preview_items = []
         self.legend.clear()
         norm, off = self.norm(), self.offset()
         shown = [c for c in self.curves if c.visible]
@@ -1569,7 +1574,24 @@ class LinePanel(_Panel):
                     preview = E.make_curve(self.host.ds, sel, self.host.path)
                 except Exception as exc:
                     self.say(str(exc), error=True)
-        if preview is not None:
+        runs = E.curve_runs(preview) if preview is not None else []
+        if preview is not None and len(runs) > 1:
+            # one thin line per run in the run colours that follow the frozen
+            # curves', so "preview: ... · up" and "· down" are told apart; the
+            # joined run starts at the last run's end, so the loop is closed
+            self.preview.setData([], [])
+            y = E.normalize(preview.y, norm) + len(shown) * off
+            x = np.asarray(preview.x)
+            for run, idx in runs:
+                col = TAB10[k % len(TAB10)]
+                k += 1
+                item = pg.PlotDataItem(x[idx], np.asarray(y)[idx],
+                                       pen=pg.mkPen(col, width=1.2), connect="finite",
+                                       name=f"preview: {E.run_label(preview.label, run)}")
+                self.plot.addItem(item)         # a named item joins the legend itself
+                _fast(item, len(idx))
+                self._preview_items.append(item)
+        elif preview is not None:
             y = E.normalize(preview.y, norm) + len(shown) * off
             self.preview.setData(preview.x, y, connect=self._preview_connect(preview, y))
             _fast(self.preview, len(preview.x))
@@ -1616,7 +1638,7 @@ class LinePanel(_Panel):
             if key != self._range_key:
                 self._fit_to(self._items)
         elif has_preview:
-            self._fit_to([self.preview])
+            self._fit_to(self._preview_items or [self.preview])
         self._range_key = key
 
     def _fit_to(self, items):

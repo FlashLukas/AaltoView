@@ -495,6 +495,25 @@ def test_a_loop_on_1d_plots_is_one_line_per_run(viewer, loop_files):
     assert len(lines._items) == 1 and lines.curves[0].label == "kerr (field seg 2 down)"
 
 
+def test_the_preview_of_a_loop_is_one_line_per_run_too(viewer, loop_files):
+    """Lukas 2026-12-03: the Measurement tab showed up and down, the viewer's
+    preview one grey path -- as if the file held one sweep."""
+    viewer.load_file(loop_files["loop"])
+    lines = viewer.lines
+    lines.controls.set_run_choice("field", "lines")
+    lines.clear()
+    names = [it.name() for it in lines._preview_items]
+    assert names == ["preview: kerr · seg 1 up", "preview: kerr · seg 2 down",
+                     "preview: kerr · seg 3 up"]
+    assert len(lines.legend.items) == 3                 # each named once
+    assert lines.preview.xData is None or len(lines.preview.xData) == 0
+    assert lines._preview_items[1].xData[0] == 100.0   # the loop stays closed
+    # one run chosen: the single grey preview again
+    lines.controls.set_run_choice("field", 1)
+    lines.redraw()
+    assert lines._preview_items == [] and len(lines.preview.xData) > 0
+
+
 def test_an_older_typed_loop_is_drawn_the_same_way(viewer, loop_files):
     viewer.load_file(loop_files["old"])
     viewer.lines.add_current()
