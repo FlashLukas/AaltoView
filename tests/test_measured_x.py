@@ -193,3 +193,46 @@ def test_the_1d_tab_offers_and_draws_the_measured_x(tmp_path):
         assert w.map.controls.selection() is None or w.map.controls.selection().x_of is None
     finally:
         w.close()
+
+
+def test_the_measured_points_follow_the_plots_own_points_menu(tmp_path, monkeypatch):
+    """Lukas 2026-12-04: dots on the measured points, on the preview too,
+    switched in the plot's right-click menu (Plot Options > Points / Auto),
+    which pyqtgraph draws but never acts on by itself."""
+    pytest.importorskip("PySide6")
+    pytest.importorskip("pyqtgraph")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6 import QtWidgets
+    from aaltoview.apps import viewer as VW
+    VW.configure_pyqtgraph()
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    day = tmp_path / "data" / "2026-12-04"
+    day.mkdir(parents=True)
+    path = day / "120000_loop.nc"
+    _loop().to_netcdf(path, engine="h5netcdf")
+    w = VW.ViewerWidget(tmp_path / "data")
+    try:
+        w.load_file(path)
+        lines = w.lines
+        ctrl = lines.plot.ctrl
+        lines.controls.det_combo.setCurrentText("kerr")
+        lines.controls.x_combo.setCurrentText("current")
+        assert ctrl.pointsGroup.isChecked() and ctrl.autoPointsCheck.isChecked()
+        assert not hasattr(lines, "show_points")                 # no second switch
+        assert lines._preview_items
+        assert all(it.opts["symbol"] == "o" for it in lines._preview_items)
+        lines.add_current()
+        assert all(it.opts["symbol"] == "o" for it in lines._items)
+        ctrl.pointsGroup.setChecked(False)                       # Points off
+        assert all(it.opts["symbol"] is None for it in lines._items + lines._preview_items)
+        ctrl.pointsGroup.setChecked(True)
+        assert all(it.opts["symbol"] == "o" for it in lines._items)
+        # Auto: a line longer than the limit is drawn without dots ...
+        monkeypatch.setattr(VW, "POINT_LIMIT", 5)
+        lines.redraw()
+        assert all(it.opts["symbol"] is None for it in lines._items + lines._preview_items)
+        # ... and with Auto off it gets them anyway
+        ctrl.autoPointsCheck.setChecked(False)
+        assert all(it.opts["symbol"] == "o" for it in lines._items + lines._preview_items)
+    finally:
+        w.close()

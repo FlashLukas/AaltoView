@@ -195,6 +195,19 @@ def _fast(item: pg.PlotDataItem, n: int) -> None:
     item.curve.update()
 
 
+#: a preview with more points than this is drawn as a line only, even with
+#: "points" ticked: a 16001-point VNA sweep as dots is slow and all dots
+POINT_LIMIT = 3000
+
+
+def _dots(colour, size: int) -> dict:
+    """PlotDataItem options for the measured points as filled dots of
+    `colour`; size 0 = no dots (symbol None also clears earlier ones)."""
+    if size <= 0:
+        return {"symbol": None}
+    return {"symbol": "o", "symbolSize": size, "symbolBrush": colour, "symbolPen": None}
+
+
 def _plain_axes(plot: pg.PlotItem, *extra: pg.AxisItem) -> None:
     """No automatic SI prefixes. pyqtgraph would relabel a volt axis
     "V (x0.001)" and a frequency already in MHz "kMHz"; the numbers should be
@@ -1455,6 +1468,18 @@ class LinePanel(_Panel):
         self.show_preview.toggled.connect(self.redraw)
         disp.addWidget(self.show_preview, 2, 1)
         sv.addLayout(disp)
+        # The measured points as dots, on the curves AND the preview (Lukas
+        # 2026-12-04: a loop of 124 points read as a smooth line; where were
+        # the points?). Switched in the plot's own right-click menu, Plot
+        # Options > Points (Lukas: that menu, no extra box). pyqtgraph draws
+        # that menu but never acts on it, so it is wired here: Points = dots
+        # on/off, Auto = no dots on a line longer than POINT_LIMIT points
+        # (thousands of dots are slow and hide the line anyway).
+        ctrl = self.plot.ctrl
+        ctrl.pointsGroup.setChecked(True)
+        ctrl.autoPointsCheck.setChecked(True)
+        ctrl.pointsGroup.toggled.connect(self.redraw)
+        ctrl.autoPointsCheck.toggled.connect(self.redraw)
         split.addWidget(side)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 1)
@@ -1620,8 +1645,8 @@ class LinePanel(_Panel):
                 col = TAB10[k % len(TAB10)]
                 k += 1
                 item = pg.PlotDataItem(np.asarray(c.x)[idx], np.asarray(y)[idx],
-                                       pen=pg.mkPen(col, width=2), symbol="o",
-                                       symbolSize=4, symbolBrush=col, symbolPen=None,
+                                       pen=pg.mkPen(col, width=2),
+                                       **_dots(col, self._dot_size(np.asarray(c.x).size)),
                                        name=E.run_label(c.label, run), connect="finite")
                 self.plot.addItem(item)
                 _fast(item, len(idx))           # after addItem: downsampling needs the view
@@ -1643,18 +1668,22 @@ class LinePanel(_Panel):
             self.preview.setData([], [])
             y = E.normalize(preview.y, norm) + len(shown) * off
             x = np.asarray(preview.x)
+            pdots = self._dot_size(x.size)
             for run, idx in runs:
                 col = TAB10[k % len(TAB10)]
                 k += 1
                 item = pg.PlotDataItem(x[idx], np.asarray(y)[idx],
                                        pen=pg.mkPen(col, width=1.2), connect="finite",
+                                       **_dots(col, pdots),
                                        name=f"preview: {E.run_label(preview.label, run)}")
                 self.plot.addItem(item)         # a named item joins the legend itself
                 _fast(item, len(idx))
                 self._preview_items.append(item)
         elif preview is not None:
             y = E.normalize(preview.y, norm) + len(shown) * off
-            self.preview.setData(preview.x, y, connect=self._preview_connect(preview, y))
+            pdots = self._dot_size(len(preview.x))
+            self.preview.setData(preview.x, y, connect=self._preview_connect(preview, y),
+                                 **_dots(C["muted"], pdots))
             _fast(self.preview, len(preview.x))
             self.legend.addItem(self.preview, f"preview: {preview.label}")
         else:
@@ -1666,6 +1695,16 @@ class LinePanel(_Panel):
             self.plot.setLabel("left", yt)
         self.plot.setLogMode(y=self.logy.isChecked())
         self._fit_view(shown, preview is not None)
+
+    def _dot_size(self, n: int) -> int:
+        """Dot size for a line of n points, from the right-click menu's
+        Points / Auto (0 = no dots)."""
+        ctrl = self.plot.ctrl
+        if not ctrl.pointsGroup.isChecked():
+            return 0
+        if ctrl.autoPointsCheck.isChecked() and n > POINT_LIMIT:
+            return 0
+        return 5
 
     @staticmethod
     def _preview_connect(c: E.Curve, y: np.ndarray):
