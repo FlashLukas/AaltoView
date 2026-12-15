@@ -328,6 +328,11 @@ would be grateful for a citation. [`CITATION.cff`](CITATION.cff) has the details
 DOI: [10.5281/zenodo.22959226](https://doi.org/10.5281/zenodo.22959226) (always the latest version; Zenodo lists the DOI of each
 release too).
 
+## Acknowledgments
+
+This work was supported by the Research Council of Finland (formerly the Academy
+of Finland), fellowship project no. 376211.
+
 ## Credits and licence
 
 AaltoView was developed by Lukáš Flajšman in the NanoSpin group, Aalto
