@@ -340,6 +340,33 @@ AaltoFlow scan engine below are used when present:
   them (and splits an older file at its reversals). The contract is
   AaltoFlow's `docs/DEVELOPER_NOTES.md` section 4l.
 
+**Your own files.** Anything that writes netCDF-4 works; with xarray:
+
+```python
+import numpy as np
+import xarray as xr
+
+field = np.linspace(-100, 100, 81)           # mT
+freq = np.linspace(2, 12, 101)               # GHz
+signal = np.random.default_rng(0).normal(size=(field.size, freq.size))
+
+ds = xr.Dataset(
+    {"signal": (("field", "freq"), signal, {"units": "V"})},
+    coords={"field": ("field", field, {"units": "mT"}),
+            "freq": ("freq", freq, {"units": "GHz"})},
+    attrs={"name": "my measurement"},
+)
+ds.to_netcdf("my_measurement.nc", engine="h5netcdf")   # netCDF-4 (HDF5)
+```
+
+Put the file in the data folder (or use **Open file...**): it is listed with
+its name, axes and detector, and opens as a field × frequency map.
+
+**File size.** The viewer reads the whole file into memory when it opens it
+(it does not keep the file open, so a running scan can go on writing next to
+it). A file is practical up to a good fraction of the PC's RAM; a 2-D image
+detector over several scan axes can get there quickly.
+
 ## Not yet
 
 TR-MOKE corrections beyond the unfold scripts: the harmonic, the amplitude
