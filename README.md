@@ -2,26 +2,55 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22959226.svg)](https://doi.org/10.5281/zenodo.22959226)
 
-A data viewer for **time-resolved MOKE and FMR measurements** (Aalto University,
-NanoSpin group), the Python successor of the LabVIEW **AaltoView**, whose name it carries again
-(it was `trmoke-dataviewer` until 2026-09-24). Open a scan of
-any number of dimensions, look at it as a map or as overlaid curves, average what
-you do not need, take a background out (÷ or − a reference line), and send the
-result to a figure, a text file, **Origin** or a **Jupyter notebook**, or into an
-**analysis module**. **VNA-FMR fit** fits the Kittel mode and standing spin waves
-in field or VNA frequency sweeps, then fits the dispersion for γ, M_eff,
-anisotropy, the exchange stiffness and damping. **Spin-wave FFT** transforms
-every line of a position × frequency map into k-space, finds the wavevectors
-and fits a stripe's dispersion (Kalinikos–Slavin, Guslienko pinning). It reads
-the `.nc` files the AaltoFlow scan engine writes and needs no instruments.
+**Data viewer and analysis software for N-dimensional lab measurements:
+netCDF scans of any number of axes as maps or curves, with loading scripts,
+analysis modules and export.**
+
+![AaltoView with measured data: Faraday loops, loading scripts, analysis modules, the run catalogue](docs/aaltoview-hero.png)
+
+- **Any two axes as a map, any one as curves**: every other axis is held at a
+  value or averaged; complex signals are averaged coherently; up/down
+  (hysteresis) runs are kept apart.
+- **Loading scripts correct data as it is read**: a short `.py` file
+  (`load(ds, path)`). Edit it and press Reload, or drop a new one into the
+  folder and press ↻ -- no restart. Maps, curves, exports and fits all see the
+  corrected data.
+- **Analysis modules are separate programs**: a folder with a `module.toml`,
+  listed the next time the Analysis menu opens. Two are included: VNA-FMR fit
+  (Kittel, standing spin waves, damping) and Spin-wave FFT (k-space,
+  dispersion).
+- **Find any run in a database**: AaltoFlow's run catalogue indexes every file
+  in SQLite -- sample, conditions and the instrument settings stored in each
+  file -- and a run found there opens in the viewer that is already running.
+  AaltoView itself needs only the files.
+- **Export**: PNG / PDF / SVG, `.dat` / `.csv`, Origin, or a Jupyter notebook
+  that recomputes the view from the files.
+- **Not tied to one technique**: any netCDF-4 file with named axes opens;
+  AaltoFlow's conventions (complex pairs, up/down segments) add to that. No
+  instruments needed.
+
+Windows 10/11 · Python >= 3.11 · MIT licence · NanoSpin group, Aalto University ·
+under active development
+
+**[Install](#install-and-run)** · **[Try it without lab data](#try-it-without-lab-data)** ·
+**[Loading scripts](#loading-scripts)** · **[Analysis modules](#analysis-modules)** ·
+**[File format](#the-files-it-reads)** · **[AaltoFlow](https://github.com/FlashLukas/AaltoFlow)** ·
+**[How to cite](#how-to-cite)**
+
+*The image at the top is a real measurement: Faraday loops of a Bi:LuIG garnet
+film measured with AaltoFlow on a magneto-optical spectrometer, and that
+setup's runs in the catalogue.*
+
+## The viewer
 
 ![a 3-D FMR cube: field against frequency at 2 um from the antenna](docs/map.png)
 
 *A three-dimensional measurement (distance from the antenna × field × RF
 frequency) shown as field against frequency, with the distance held at 2 µm: the
 Kittel mode and a weaker standing spin wave. The cursor sits on the resonance;
-**Row → 1D** sent the spectrum through it to the 1D plots. All screenshots use
-simulated data (see [Try it without lab data](#try-it-without-lab-data)).*
+**Row → 1D** sent the spectrum through it to the 1D plots. The screenshots
+below use simulated data (see [Try it without lab data](#try-it-without-lab-data));
+the image at the top is a real measurement.*
 
 - **Files** — a data folder (day sub-folders included), newest first, with each
   measurement's axes, shape and detectors, and the selected file's header.
@@ -124,7 +153,8 @@ uncorrected file.
 Scripts are `.py` files in a **`LoadingScripts/`** folder: drop one in and it
 is listed. Your own go into **`%APPDATA%\AaltoView\LoadingScripts`** (the
 "load with" tooltip names it); the ones in the repository's `LoadingScripts/`
-ship with AaltoView. The folder's [README](LoadingScripts/README.md) has the three-line
+ship with AaltoView. A new file is listed after a press on ↻ next to the
+list. The folder's [README](LoadingScripts/README.md) has the three-line
 contract. Two come with AaltoView: **TR-MOKE unfold (80 MHz laser)** and
 **(100 MHz laser)**. They undo the laser's aliasing, which conjugates the
 complex lock-in signal on half of the frequencies (a spatial FFT then shows a
@@ -136,7 +166,11 @@ Fits and other analyses are separate programs that the viewer sends curves to
 (**1D plots → Analysis**) or whole maps (**Map → Analysis**: the map on
 screen, reference applied, complex values kept). Several can be open at once,
 and a busy or crashed module never takes the viewer down. A module is a folder with a
-`module.toml`: drop one in and the viewer lists it.
+`module.toml`: drop one in and the viewer lists it (the Analysis menu looks
+again each time it opens).
+
+Loading scripts and analysis modules are ordinary Python, run with your rights:
+put in only ones you trust.
 
 Where the viewer looks (the first folder with a module of a given name wins;
 later copies are skipped and logged):
@@ -211,7 +245,7 @@ Writing a new module: [docs/ANALYSIS_MODULES.md](docs/ANALYSIS_MODULES.md)
 
 ```bash
 git clone https://github.com/FlashLukas/AaltoView.git
-cd aaltoview
+cd AaltoView
 uv sync --extra gui                  # add --extra origin for "Send to Origin"
 uv run aaltoview             # or: uv run aaltoview path\to\scan.nc --folder D:\data
 ```
@@ -224,6 +258,11 @@ installed; without it, every other export still works.
 
 It starts in the folder you used last time (or the AaltoFlow suite's data
 directory, if the suite is installed on the same PC).
+
+**The run catalogue.** AaltoFlow keeps an index of every run in the data
+folder (`catalogue.sqlite`, rebuilt from the files at any time; its Catalogue
+tab or `apps/catalogue.py`). Search it by sample, date, axes, conditions or the
+instrument settings stored in each file; double-click a run to open it here.
 
 **One window.** Opening a file from AaltoFlow's catalogue, or with
 `aaltoview file.nc`, while a viewer is already running loads it in that window
@@ -281,7 +320,8 @@ E.write_curves("curves.dat", curves, norm="peak")
 ## The files it reads
 
 netCDF-4 (HDF5), one variable per detector, named coordinates with a `units`
-attribute, and these conventions from the AaltoFlow scan engine:
+attribute. Only named dimensions are required; the conventions of the
+AaltoFlow scan engine below are used when present:
 
 - a complex detector is stored as `<name>_real` + `<name>_imag` (attributes
   `complex_pair` / `complex_part`), because a native complex netCDF variable is
@@ -302,9 +342,8 @@ attribute, and these conventions from the AaltoFlow scan engine:
 
 ## Not yet
 
-AaltoView's TR-MOKE corrections: laser repetition rate (80 / 100 MHz), harmonic,
-folding of the demodulation frequency, the amplitude correction file, and phase
-autocorrection.
+TR-MOKE corrections beyond the unfold scripts: the harmonic, the amplitude
+correction file and phase autocorrection. Only tested on Windows.
 
 ## Tests
 
@@ -337,6 +376,11 @@ of Finland), fellowship project no. 376211.
 
 AaltoView was developed by Lukáš Flajšman in the NanoSpin group, Aalto
 University, as the data viewer of [AaltoFlow](https://github.com/FlashLukas/AaltoFlow).
+It is the Python successor of the LabVIEW viewer AaltoView, whose name it
+carries again (it was `trmoke-dataviewer` until 2026-09-24). As in AaltoFlow,
+most of the code was written with an AI coding assistant (Claude Code) and
+reviewed by the developer; the fits are
+checked by tests against the numbers the data was made from.
 The copyright is held by Aalto University.
 
 MIT -- see [LICENSE](LICENSE).

@@ -1,7 +1,7 @@
 [project]
 name = "aaltoview"
 version = "0.1.0"
-description = "Data viewer for AaltoFlow measurements (.nc): N-D maps and 1-D overlays, background references, drop-in analysis modules (VNA-FMR fit: Kittel, PSSW, damping), export to files, Origin and Jupyter"
+description = "Viewer for N-dimensional netCDF measurement data (AaltoFlow): maps and curves, loading scripts, drop-in analysis modules (VNA-FMR fit, spin-wave FFT), export to files, Origin and Jupyter"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
